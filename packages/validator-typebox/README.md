@@ -16,6 +16,7 @@ Declare TypeBox schemas on your routes and the request is validated before your 
 - [Defining Schemas](#defining-schemas)
 - [Error Handling](#error-handling)
 - [Per-Route Overrides](#per-route-overrides)
+- [Typed Route Helpers](#typed-route-helpers)
 - [Decoding and `req.validated()`](#decoding-and-reqvalidated)
 - [API Reference](#api-reference)
 - [License](#license)
@@ -26,7 +27,7 @@ Declare TypeBox schemas on your routes and the request is validated before your 
 npm install @novice1/validator-typebox
 ```
 
-Peer dependencies: `typebox` (^1.4.7) and `@novice1/routing` (^2.2.0).
+Peer dependencies: `typebox` (^1.4.7), `@novice1/routing` (^2.2.2, optional) and `@novice1/controller`.
 
 ## Quick Start
 
@@ -38,11 +39,12 @@ import { Type } from 'typebox';
 const router = routing();
 
 router.setValidators(
-  validatorTypebox(
-    { decode: false }, // options (optional)
-    (err, req, res, next) => res.status(400).json(err), // error handler (optional)
-    'schema' // where the schema lives in `parameters` (optional)
-  )
+  validatorTypebox({
+    options: { decode: false }, // validator options (optional)
+    onerror: (err, req, res, next) => res.status(400).json(err), // error handler (optional)
+    schemaKey: 'schema', // where the schema lives in `parameters` (optional)
+    optionsKey: 'validatorOptions', // where per-route options live in `parameters` (optional)
+  })
 );
 
 router.post(
@@ -61,7 +63,9 @@ router.post(
 );
 ```
 
-The third argument (`schemaProperty`) tells the validator which key of the route `parameters` holds the schema. With `'schema'`, it reads `parameters.schema`. If omitted, the whole `parameters` object is used as the schema.
+`schemaKey` tells the validator which key of the route `parameters` holds the schema. With `'schema'`, it reads `parameters.schema`. If omitted, the whole `parameters` object is used as the schema. `optionsKey` is the key holding the per-route options (default: `'validatorOptions'`).
+
+`routeValidatorTypebox(options?, onerror?)` is a shortcut for `validatorTypebox({ options, onerror, schemaKey: 'schema' })`.
 
 ## Defining Schemas
 
@@ -98,7 +102,7 @@ When validation fails, the handler receives `{ errors: [...] }` and, by default,
 The error handler is resolved in this order:
 
 1. `parameters.onerror` on the route
-2. the `onError` argument of `validatorTypebox()`
+2. the `onerror` option of `validatorTypebox()` (or the 2nd argument of `routeValidatorTypebox()`)
 3. the default: `res.status(400).json({ errors })`
 
 Each entry looks like `{ keyword, schemaPath, instancePath, params, message }`, e.g. `instancePath: '/body/email'`, `message: 'must be string'`.
@@ -111,7 +115,7 @@ router.post(
     path: '/data',
     parameters: {
       schema: { body: Type.Object({ count: Type.Number() }) },
-      validatorTypeboxOptions: { decode: true }, // overrides the global options
+      validatorOptions: { decode: true }, // overrides the global options
       onerror: (err, req, res, next) => res.status(422).json(err), // overrides the global handler
     },
   },
@@ -119,7 +123,39 @@ router.post(
 );
 ```
 
-A route-level `decode` (`true` or `false`) always wins over the global one.
+A route-level `decode` (`true` or `false`) always wins over the global one. The options key is `validatorOptions` unless you changed it with `optionsKey`.
+
+## Typed Route Helpers
+
+`route` and `withSettings` build a route whose handler is typed from its schema: `params` and `body` are inferred, and `req.validated()` returns the validated parts (decoded types, as with `StaticDecode`). They store `schema`, `options` and `onerror` in the route `parameters` under the keys `schema`, `validatorOptions` and `onerror`, so register the validator with `routeValidatorTypebox()` (or `schemaKey: 'schema'`).
+
+```typescript
+import routing from '@novice1/routing';
+import { route, routeValidatorTypebox, withSettings } from '@novice1/validator-typebox';
+import { Type } from 'typebox';
+
+const router = routing().setValidators(routeValidatorTypebox());
+
+const body = Type.Object({ name: Type.String() });
+
+// route(settings, ...handlers)
+router.post(
+  ...route({ path: '/users', schema: { body }, options: { decode: true } }, (req, res) => {
+    const validated = req.validated?.();
+    res.json({ name: validated?.body?.name });
+  })
+);
+
+// withSettings(settings).route<ResBody, Locals>(...handlers)
+router.put(
+  ...withSettings({ path: '/users/:id', schema: { body } }).route<{ ok: boolean }>((req) => {
+    const { body } = req.validated!();
+    return { ok: !!body.name };
+  })
+);
+```
+
+Handlers are wrapped with [`@novice1/controller`](https://www.npmjs.com/package/@novice1/controller), so they may also **return** the response body. See its documentation for details.
 
 ## Decoding and `req.validated()`
 
@@ -173,7 +209,7 @@ router.get(
     path: '/api/items',
     parameters: {
       schema: { query: querySchema },
-      validatorTypeboxOptions: { decode: true },
+      validatorOptions: { decode: true },
     },
   },
   (req, res) => {
@@ -220,7 +256,7 @@ router.get(
     path: '/api/items',
     parameters: {
       schema: { query: querySchema },
-      validatorTypeboxOptions: { decode: true },
+      validatorOptions: { decode: true },
     },
   },
   (req, res) => {
@@ -251,7 +287,7 @@ To reject a value from a `Decode` callback, `throw` an array of validation-error
 
 ### Typing `req.validated()`
 
-`req.validated` takes type parameters in the order `<Query, Params, Body, Headers, Cookies, Files>`; each one is optional.
+With the [typed route helpers](#typed-route-helpers), `req.validated()` is typed automatically from the route schema. On a plain route, `req.validated` takes type parameters in the order `<Query, Params, Body, Headers, Cookies, Files>`; each one is optional.
 
 ```typescript
 // Without Codec: Static
@@ -272,19 +308,33 @@ req.validated?.<StaticDecode<typeof querySchema>>();
 
 ## API Reference
 
-### `validatorTypebox(options?, onError?, schemaProperty?)`
+### `validatorTypebox(config?)`
 
-Returns a `routing.RequestHandler`, to be registered with `router.setValidators()`.
+Returns a `routing.RequestHandler`, to be registered with `router.setValidators()`. `config` is a `ValidatorTypeboxConfig`:
 
-| Parameter        | Type                          | Description                                                                                                       |
-| ---------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `options`        | `{ decode?: boolean }`        | Enable decoding. Default: `false`.                                                                                |
-| `onError`        | `routing.ErrorRequestHandler` | Called with `{ errors }` on failure. Default: `400` + JSON.                                                       |
-| `schemaProperty` | `string`                      | Key in `parameters` holding the schema. Supports nested paths (`'a.b'`). Default: the `parameters` object itself. |
+| Property     | Type                          | Description                                                                                                       |
+| ------------ | ----------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `options`    | `{ decode?: boolean }`        | Enable decoding. Default: `false`.                                                                                |
+| `onerror`    | `routing.ErrorRequestHandler` | Called with `{ errors }` on failure. Default: `400` + JSON.                                                       |
+| `schemaKey`  | `string`                      | Key in `parameters` holding the schema. Supports nested paths (`'a.b'`). Default: the `parameters` object itself. |
+| `optionsKey` | `string`                      | Key in `parameters` holding the per-route options. Default: `'validatorOptions'`.                                 |
 
-Route `parameters` extras: `validatorTypeboxOptions` and `onerror`.
+Route `parameters` extras: the options key (`validatorOptions` by default) and `onerror`.
 
-`ValidatorTypeboxSchema` is `TObject` or `{ body?, headers?, cookies?, params?, query?, files? }`, where each value is a `TSchema` or a record of `TSchema`.
+### `routeValidatorTypebox(options?, onerror?)`
+
+Shortcut for `validatorTypebox({ options, onerror, schemaKey: 'schema' })`, matching the keys used by `route` and `withSettings`.
+
+### `route(settings, ...handlers)` and `withSettings(settings).route<ResBody, Locals>(...handlers)`
+
+Typed route helpers, see [Typed Route Helpers](#typed-route-helpers). `settings` are the usual route settings plus `schema`, `options` and `onerror`.
+
+### Types
+
+- `ValidatorTypeboxSchema`: `TObject` or `{ body?, headers?, cookies?, params?, query?, files? }`, where each value is a `TSchema` or a record of `TSchema`.
+- `ValidatorTypeboxOptions`: `{ decode?: boolean }`.
+- `ValidatorTypeboxConfig`: the config accepted by `validatorTypebox()`.
+- `TypeboxKind`: validator description used by the typed route helpers.
 
 ## License
 

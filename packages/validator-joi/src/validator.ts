@@ -165,5 +165,5 @@ export function validatorJoi(config?: ValidatorJoiConfig): routing.RequestHandle
 }
 
 export function routeValidatorJoi(options?: AsyncValidationOptions, onerror?: routing.ErrorRequestHandler) {
-  return validatorJoi({ options, onerror, schemaKey: 'schema', optionsKey: 'validatorOptions' });
+  return validatorJoi({ options, onerror, schemaKey: 'schema' });
 }
