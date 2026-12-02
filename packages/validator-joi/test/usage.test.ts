@@ -4,7 +4,7 @@ import { expect } from 'chai';
 
 describe('Set validator', function () {
   const router = routing()
-    .setValidators(validatorJoi({ stripUnknown: true }))
+    .setValidators(validatorJoi({ options: { stripUnknown: true } }))
     .post(
       {
         path: '/post',

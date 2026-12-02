@@ -1,4 +1,4 @@
-import type { TypeboxKind, ValidatorTypeboxOptions } from './types.js';
+import type { TypeboxKind, ValidatorTypeboxConfig, ValidatorTypeboxOptions } from './types.js';
 import type { ValidatedOf } from '@novice1/controller/validator-helpers';
 import type routing from '@novice1/routing';
 import type { ParamsDictionary } from 'express-serve-static-core';
@@ -138,13 +138,14 @@ function buildValueToValidate(schema: object, req: routing.Request): ValidationO
  *
  * // Set up validator with custom error handler
  * router.setValidators(
- *   validatorTypebox(
- *     { decode: true },
- *     (err, req, res, next) => {
+ *   validatorTypebox({
+ *     options: { decode: true },
+ *     onerror: (err, req, res, next) => {
  *       res.status(400).json({ error: 'Validation failed', details: err });
  *     },
- *     'schema'
- *   )
+ *     schemaKey: 'schema',
+ *     optionsKey: 'validatorOptions',
+ *   })
  * );
  *
  * // Create validated route
@@ -166,11 +167,12 @@ function buildValueToValidate(schema: object, req: routing.Request): ValidationO
  * );
  * ```
  */
-export function validatorTypebox(
-  options?: ValidatorTypeboxOptions,
-  onerror?: routing.ErrorRequestHandler,
-  schemaProperty?: string
-): routing.RequestHandler {
+export function validatorTypebox(config?: ValidatorTypeboxConfig): routing.RequestHandler {
+  const options = config?.options;
+  const onerror = config?.onerror;
+  const schemaProperty = config?.schemaKey;
+  const optionsKey = config?.optionsKey ?? 'validatorOptions';
+
   return function validatorTypeboxRequestHandler(req, res, next) {
     const schema = retrieveSchema(req.meta?.parameters, schemaProperty);
     if (!schema) {
@@ -193,9 +195,8 @@ export function validatorTypebox(
     const C = Compile(schema);
     let decodedValues = values;
     const decodeEnabled =
-      (typeof req.meta.parameters?.validatorTypeboxOptions?.decode === 'boolean' &&
-        req.meta.parameters?.validatorTypeboxOptions?.decode) ||
-      (typeof req.meta.parameters?.validatorTypeboxOptions?.decode === 'undefined' && options?.decode) ||
+      (typeof req.meta.parameters?.[optionsKey]?.decode === 'boolean' && req.meta.parameters?.[optionsKey]?.decode) ||
+      (typeof req.meta.parameters?.[optionsKey]?.decode === 'undefined' && options?.decode) ||
       false;
     if (decodeEnabled) {
       decodedValues.query = { ...decodedValues.query };
@@ -223,5 +224,5 @@ export function validatorTypebox(
 }
 
 export function routeValidatorTypebox(options?: ValidatorTypeboxOptions, onerror?: routing.ErrorRequestHandler) {
-  return validatorTypebox(options, onerror, 'typeboxSchema');
+  return validatorTypebox({ options, onerror, schemaKey: 'schema' });
 }

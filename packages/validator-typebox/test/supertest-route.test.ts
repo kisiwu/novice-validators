@@ -20,11 +20,9 @@ describe('Routing with supertest', () => {
   it('should return the posted comment and rating', async () => {
     const router = routing()
       .setValidators(
-        validatorTypebox(
-          {},
-          undefined, // error handler
-          'schema'
-        )
+        validatorTypebox({
+          schemaKey: 'schema',
+        })
       )
       .post(
         {
@@ -60,7 +58,7 @@ describe('Routing with supertest', () => {
 
   it('should return 400 for invalid body', async () => {
     const router = routing()
-      .setValidators(validatorTypebox({}, undefined, 'schema'))
+      .setValidators(validatorTypebox({ schemaKey: 'schema' }))
       .post(
         {
           path: '/post',
@@ -99,11 +97,10 @@ describe('Routing with supertest', () => {
   it('should return 400 for missing body with default error handler', async () => {
     const router = routing()
       .setValidators(
-        validatorTypebox(
-          {},
-          (err, _req, res, _next) => res.status(400).json(err), // error handler
-          'schema'
-        )
+        validatorTypebox({
+          schemaKey: 'schema',
+          onerror: (err, _req, res, _next) => res.status(400).json(err), // error handler
+        })
       )
       .post(
         {

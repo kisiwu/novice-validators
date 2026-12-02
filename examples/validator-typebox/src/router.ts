@@ -8,7 +8,7 @@ router.post(
   {
     path: '/users',
     parameters: {
-      typeboxSchema: {
+      schema: {
         body: Type.Object({
           name: Type.String({ minLength: 1 }),
           email: Type.String({ format: 'email' }),

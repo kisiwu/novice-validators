@@ -1,6 +1,30 @@
 import type { ValidatorKind } from '@novice1/controller/validator-helpers';
+import type routing from '@novice1/routing';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { AnySchema, AsyncValidationOptions } from 'joi';
+
+export interface ValidatorJoiConfig {
+  /**
+   * Configuration options for the Joi validator.
+   * If undefined, defaults to `{ stripUnknown: true }`.
+   */
+  options?: AsyncValidationOptions;
+  /**
+   * Error handler called when validation fails. If not provided, returns HTTP 400 with error details.
+   */
+  onerror?: routing.ErrorRequestHandler;
+  /**
+   * Name of the route parameter property containing the schema.
+   * If undefined, uses `req.meta.parameters` directly as the schema.
+   * If specified (e.g., 'schema'), looks for the schema at `req.meta.parameters.schema`.
+   */
+  schemaKey?: string;
+  /**
+   * Name of the route parameter property containing the validator options.
+   * If undefined, uses `req.meta.parameters.validatorOptions` by default.
+   */
+  optionsKey?: string;
+}
 
 /**
  * Schema definition for validating request properties.

@@ -1,4 +1,4 @@
-import type { JoiKind } from './types.js';
+import type { JoiKind, ValidatorJoiConfig } from './types.js';
 import type { ValidatedOf } from '@novice1/controller/validator-helpers';
 import type routing from '@novice1/routing';
 import type { ParamsDictionary } from 'express-serve-static-core';
@@ -118,12 +118,11 @@ function buildValueToValidate(schema: JoiSchema, req: routing.Request): Validati
   return r;
 }
 
-export function validatorJoi(
-  options?: AsyncValidationOptions,
-  onerror?: routing.ErrorRequestHandler,
-  schemaProperty?: string
-): routing.RequestHandler {
-  options = options || { stripUnknown: true };
+export function validatorJoi(config?: ValidatorJoiConfig): routing.RequestHandler {
+  const options = config?.options || { stripUnknown: true };
+  const onerror = config?.onerror;
+  const schemaProperty = config?.schemaKey;
+  const optionsProperty = config?.optionsKey || 'validatorOptions';
 
   return function validatorJoiRequestHandler(req, res, next) {
     // retrieve schema
@@ -136,7 +135,7 @@ export function validatorJoi(
       // object that we will validate
       const value = buildValueToValidate(schema, req);
 
-      const validatorJoiOptions = req.meta?.parameters?.validatorJoiOptions || options;
+      const validatorJoiOptions = req.meta?.parameters?.[optionsProperty] || options;
 
       // validate schema
       return schema.validateAsync?.(value, validatorJoiOptions).then(
@@ -166,5 +165,5 @@ export function validatorJoi(
 }
 
 export function routeValidatorJoi(options?: AsyncValidationOptions, onerror?: routing.ErrorRequestHandler) {
-  return validatorJoi(options, onerror, 'joiSchema');
+  return validatorJoi({ options, onerror, schemaKey: 'schema', optionsKey: 'validatorOptions' });
 }

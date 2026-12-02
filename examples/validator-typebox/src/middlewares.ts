@@ -8,7 +8,7 @@ export const validatorErrorHandler: routing.ErrorRequestHandler = (err, req, res
     // Decode does not have enough details to provide a specific message
     // so we attempt to reconstruct the validation errors using the TypeBox schema
     // and without decoding the request first
-    const typeboxSchema = req.meta.parameters?.typeboxSchema;
+    const typeboxSchema = req.meta.parameters?.schema;
     if (typeboxSchema) {
       const errors = IsObject(typeboxSchema)
         ? Compile(typeboxSchema).Errors({
