@@ -10,6 +10,8 @@ It provides a middleware that can validate `req.params`, `req.body`, `req.query`
 npm install @novice1/validator-joi
 ```
 
+Peer dependencies: `joi` (^18.3.2), `@novice1/controller`, `@standard-schema/spec` and `@novice1/routing` (^2.2.2, optional).
+
 ## Usage
 
 ### Set validator
@@ -17,24 +19,31 @@ npm install @novice1/validator-joi
 ```ts
 // router.ts
 
-import routing from '@novice1/routing'
-import { validatorJoi } from '@novice1/validator-joi'
+import routing from '@novice1/routing';
+import { validatorJoi } from '@novice1/validator-joi';
 
-export default const router = routing()
+const router = routing();
+export default router;
 
 router.setValidators(
-  validatorJoi(
-    // Joi.AsyncValidationOptions
-    { stripUnknown: true },
+  validatorJoi({
+    // Joi.AsyncValidationOptions (default: { stripUnknown: true })
+    options: { stripUnknown: true },
     // middleware in case validation fails
-    function onerror(err, req, res, next) {
-      res.status(400).json(err)
-    }
-    // name of the property containing the schema
-    'schema'
-  )
-)
+    onerror: function (err, req, res, next) {
+      res.status(400).json(err);
+    },
+    // name of the route parameter containing the schema
+    schemaKey: 'schema',
+    // name of the route parameter containing the options (default: 'validatorOptions')
+    optionsKey: 'validatorOptions',
+  })
+);
 ```
+
+All properties are optional. If `schemaKey` is omitted, the whole route `parameters` object is used as the schema.
+
+`routeValidatorJoi(options?, onerror?)` is a shortcut for `validatorJoi({ options, onerror, schemaKey: 'schema' })`.
 
 ### Create schema
 
@@ -125,8 +134,10 @@ router.get(
     name: 'Main app',
     path: '/app',
     parameters: {
-      query: {
-        version: Joi.number(),
+      schema: {
+        query: {
+          version: Joi.number(),
+        },
       },
     },
   },
@@ -136,9 +147,40 @@ router.get(
 );
 ```
 
+### Typed route helpers
+
+`route` and `withSettings` build a route whose handler is typed from its schema: `params` and `body` are inferred and `req.validated()` returns the validated parts. They store `schema`, `options` and `onerror` in the route `parameters` under the keys `schema`, `validatorOptions` and `onerror`, so register the validator with `routeValidatorJoi()` (or `schemaKey: 'schema'`).
+
+```ts
+import routing from '@novice1/routing';
+import { route, routeValidatorJoi, withSettings } from '@novice1/validator-joi';
+import Joi from 'joi';
+
+const router = routing().setValidators(routeValidatorJoi());
+
+const body = Joi.object({ name: Joi.string().required() }).required();
+
+// route(settings, ...handlers)
+router.post(
+  ...route({ path: '/items', schema: { body } }, (req, res) => {
+    res.json({ name: req.validated?.().body?.name });
+  })
+);
+
+// withSettings(settings).route<ResBody, Locals>(...handlers)
+router.put(
+  ...withSettings({ path: '/items/:id', schema: { body } }).route<{ ok: boolean }>((req) => {
+    const { body } = req.validated!();
+    return { ok: !!body.name };
+  })
+);
+```
+
+Handlers are wrapped with [`@novice1/controller`](https://www.npmjs.com/package/@novice1/controller), so they may also **return** the response body.
+
 ### Overrides
 
-Override the error handler for a route.
+Override the validator options and the error handler for a route. Route-level `validatorOptions` replace (are not merged with) the global `options`.
 
 ```ts
 import router from './router';
@@ -152,7 +194,9 @@ router.get(
   {
     path: '/override',
     parameters: {
+      schema: routeSchema,
       // overrides
+      validatorOptions: { stripUnknown: false },
       onerror,
     },
   },
@@ -161,6 +205,15 @@ router.get(
   }
 );
 ```
+
+With the typed route helpers, use the `options` and `onerror` settings instead.
+
+## API
+
+- `validatorJoi(config?)`: returns a `routing.RequestHandler` for `router.setValidators()`. `config` is a `ValidatorJoiConfig`: `{ options?, onerror?, schemaKey?, optionsKey? }`.
+- `routeValidatorJoi(options?, onerror?)`: shortcut for `validatorJoi({ options, onerror, schemaKey: 'schema' })`.
+- `route(settings, ...handlers)` and `withSettings(settings).route<ResBody, Locals>(...handlers)`: typed route helpers.
+- Types: `ValidatorJoiSchema`, `ValidatorJoiConfig` and `JoiKind`.
 
 ## References
 

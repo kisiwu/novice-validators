@@ -7,7 +7,7 @@
 
 Declare TypeBox schemas on your routes and the request is validated before your handler runs. `params`, `body`, `query`, `headers`, `cookies` and `files` are supported. Optionally, values can be **decoded** (coerced and transformed) and read back, fully typed, with `req.validated()`.
 
-📚 [API documentation](https://kisiwu.github.io/novice-validator-typebox/latest/)
+<!-- 📚 [API documentation](https://kisiwu.github.io/novice-validator-typebox/latest/) -->
 
 ## Table of Contents
 
@@ -27,7 +27,7 @@ Declare TypeBox schemas on your routes and the request is validated before your 
 npm install @novice1/validator-typebox
 ```
 
-Peer dependencies: `typebox` (^1.4.7), `@novice1/routing` (^2.2.2, optional) and `@novice1/controller`.
+Peer dependencies: `typebox` (^1.4.7), `@novice1/controller` and `@novice1/routing` (^2.2.2, optional).
 
 ## Quick Start
 
@@ -287,18 +287,37 @@ To reject a value from a `Decode` callback, `throw` an array of validation-error
 
 ### Typing `req.validated()`
 
-With the [typed route helpers](#typed-route-helpers), `req.validated()` is typed automatically from the route schema. On a plain route, `req.validated` takes type parameters in the order `<Query, Params, Body, Headers, Cookies, Files>`; each one is optional.
+With the [typed route helpers](#typed-route-helpers), `req.validated()` is typed automatically from the route schema.
+
+On a plain route, `req.validated` is not declared on `routing.Request`. Type it yourself with `ValidatedOf<TypeboxKind, typeof schema>`, where `schema` is the object of TypeBox schemas declared for the route (`{ query, body, ... }`). The result maps each declared property to its **decoded** type (`StaticDecode`).
 
 ```typescript
-// Without Codec: Static
-req.validated?.<Static<typeof querySchema>>();
+import type { ValidatedOf } from '@novice1/controller/validator-helpers';
+import type routing from '@novice1/routing';
+import type { TypeboxKind } from '@novice1/validator-typebox';
+import { Type } from 'typebox';
 
-// With Codec: StaticDecode (type after decoding)
-req.validated?.<StaticDecode<typeof querySchema>>();
+const schema = {
+  query: Type.Object({
+    search: Type.String(),
+    year: Type.Optional(Type.Integer()),
+  }),
+};
+
+type ValidatedRequest = routing.Request & {
+  validated?: () => ValidatedOf<TypeboxKind, typeof schema>;
+};
+
+router.get({ path: '/api/items', parameters: { schema } }, (req, res) => {
+  const validated = (req as ValidatedRequest).validated?.();
+
+  validated?.query.year; // number | undefined
+  res.json(validated?.query);
+});
 ```
 
 > [!NOTE]
-> `Static` gives the **encoded** (input) type and `StaticDecode` the **decoded** type. They are identical for schemas without a Codec.
+> The type is the decoded one (`StaticDecode`), which is identical to `Static` for schemas without a Codec. With `decode: false` the Codec `Decode` callbacks do not run, so the runtime values stay raw; use `decode: true` when your schemas contain Codecs.
 
 ### Good to know
 
