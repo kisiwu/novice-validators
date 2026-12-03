@@ -10,7 +10,15 @@
   dir: packages/validator-joi
   intents:
     - pretty-hounds-beam
+"@novice1/validator-joi@1.1.0":
+  dir: packages/validator-joi
+  intents:
+    - khaki-rice-smile
 "@novice1/validator-typebox@2.0.0":
   dir: packages/validator-typebox
   intents:
     - pretty-hounds-beam
+"@novice1/validator-typebox@2.1.0":
+  dir: packages/validator-typebox
+  intents:
+    - khaki-rice-smile
